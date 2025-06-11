@@ -284,6 +284,9 @@ public:
 
     /// Query GPS status
     GPS_Status status(uint8_t instance) const {
+        if (instance >= GPS_MAX_INSTANCES) {
+            return NO_GPS;
+        }
         if (_force_disable_gps && state[instance].status > NO_FIX) {
             return NO_FIX;
         }
