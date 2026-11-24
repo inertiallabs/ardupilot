@@ -74,7 +74,13 @@ int8_t AP_ExternalAHRS_InertialLabs::get_port() const
 bool AP_ExternalAHRS_InertialLabs::healthy() const
 {
     WITH_SEMAPHORE(state.sem);
-    return AP_HAL::millis() - handled_sensor_data.attitude_timestamp < 100;
+    const uint32_t now_ms = AP_HAL::millis();
+    const auto is_fresh = [now_ms](uint32_t timestamp_ms) {
+        return timestamp_ms != 0 && now_ms - timestamp_ms < 100;
+    };
+    return is_fresh(handled_sensor_data.attitude_timestamp) &&
+           is_fresh(handled_sensor_data.pos_timestamp) &&
+           is_fresh(handled_sensor_data.vel_timestamp);
 }
 
 bool AP_ExternalAHRS_InertialLabs::initialised() const
