@@ -115,35 +115,34 @@ void Sender::send_gcs_messages(const SensorsData &sensors_data)
                              usw_message_list,
                              usw_message_list_size,
                              state.usw_message_timestamp_list_ms); // IL INS Unit Status Word (USW) messages
+        const uint16_t previous_unit_status = state.last_unit_status;
         state.last_unit_status = sensors_data.ins.unit_status;
 
         // Magnetometers calibration
-        if ((sensors_data.ins.unit_status & USW::MAG_VG3D_CLB_RUNTIME) != 0) {
-            if ((state.last_mag_clb_status & (1 << 0)) == 0) {
-                GCS_SEND_TEXT(MAV_SEVERITY_INFO, "ILAB: VG3D Mag calibration data accumulation");
-                state.last_mag_clb_status |= (1 << 0); // set bit: VG3D mag calibration data is accumulated
+        const bool mag_clb_running = (sensors_data.ins.unit_status & USW::MAG_VG3D_CLB_RUNTIME) != 0;
+        const bool mag_clb_was_running = (previous_unit_status & USW::MAG_VG3D_CLB_RUNTIME) != 0;
+        if (mag_clb_running && !mag_clb_was_running) {
+            if (state.mag_clb_stage == MagCalibrationStage::ACCUMULATION) {
+                state.mag_clb_stage = MagCalibrationStage::CALCULATION;
             } else {
-                state.last_mag_clb_status |= (1 << 1); // set bit: VG3D mag calibration parameters are calculated
-                state.last_mag_clb_status &= ~(1 << 0);
-                state.last_mag_ms = package_timestamp_ms;
+                GCS_SEND_TEXT(MAV_SEVERITY_INFO, "ILAB: VG3D Mag calibration data accumulation");
+                state.mag_clb_stage = MagCalibrationStage::ACCUMULATION;
             }
-        }
-
-        if ((sensors_data.ins.unit_status & USW::MAG_VG3D_CLB_SUCCESS) != 0) {
-            GCS_SEND_TEXT(MAV_SEVERITY_INFO, "ILAB: VG3D Mag calibration successful");
-            state.last_mag_clb_status |= (1 << 2); // set bit: VG3D mag calibration accuracy estimation in progress
-            state.last_mag_clb_status &= ~(1 << 1);
-        }
-
-        if ((state.last_mag_clb_status & (1 << 1)) != 0 && (state.last_unit_status & USW::MAG_VG3D_CLB_RUNTIME) == 0) {
-            GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "ILAB: VG3D Mag calibration unsuccessful");
-            state.last_mag_clb_status &= ~(1 << 1);
+        } else if (!mag_clb_running && mag_clb_was_running && state.mag_clb_stage == MagCalibrationStage::CALCULATION) {
+            if ((sensors_data.ins.unit_status & USW::MAG_VG3D_CLB_SUCCESS) != 0) {
+                GCS_SEND_TEXT(MAV_SEVERITY_INFO, "ILAB: VG3D Mag calibration successful");
+                state.mag_clb_stage = MagCalibrationStage::ACCURACY_ESTIMATION;
+                state.mag_clb_success_ms = package_timestamp_ms;
+            } else {
+                GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "ILAB: VG3D Mag calibration unsuccessful");
+                state.mag_clb_stage = MagCalibrationStage::IDLE;
+            }
         }
     }
 
     // Magnetometers accuracy
-    if ((state.last_mag_clb_status & (1 << 2)) != 0) {
-        const bool is_time_exceeded = (package_timestamp_ms > state.last_mag_ms) && (package_timestamp_ms - state.last_mag_ms > 10000U);
+    if (state.mag_clb_stage == MagCalibrationStage::ACCURACY_ESTIMATION) {
+        const bool is_time_exceeded = package_timestamp_ms - state.mag_clb_success_ms > 10000U;
         const bool is_accuracy_changed = sensors_data.ins.mag_clb_accuracy != state.last_mag_clb_accuracy;
         if (is_time_exceeded || is_accuracy_changed) {
             if (sensors_data.ins.mag_clb_accuracy == 255) {
@@ -151,7 +150,7 @@ void Sender::send_gcs_messages(const SensorsData &sensors_data)
             } else if (sensors_data.ins.mag_clb_accuracy != 0) {
                 GCS_SEND_TEXT(MAV_SEVERITY_INFO, "ILAB: Predicted heading error is %.1f deg", static_cast<float>(sensors_data.ins.mag_clb_accuracy)*0.1f);
             }
-            state.last_mag_clb_status &= ~(1 << 2);
+            state.mag_clb_stage = MagCalibrationStage::IDLE;
             state.last_mag_clb_accuracy = sensors_data.ins.mag_clb_accuracy;
         }
     }
