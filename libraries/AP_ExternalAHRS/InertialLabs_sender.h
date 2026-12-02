@@ -40,6 +40,13 @@ public:
                             const ExternalAHRS_command_data &data) const;
 
 private:
+    enum class MagCalibrationStage : uint8_t {
+        IDLE,
+        ACCUMULATION,
+        CALCULATION,
+        ACCURACY_ESTIMATION,
+    };
+
     struct GcsMessageState {
         uint16_t last_unit_status{0};
         uint16_t last_unit_status2{0};
@@ -47,9 +54,9 @@ private:
         uint8_t last_spoof_status{0};
         uint8_t last_jam_status{0};
         uint8_t last_ins_sol_status{0};
-        uint8_t last_mag_clb_status{0};
+        MagCalibrationStage mag_clb_stage{MagCalibrationStage::IDLE};
         uint8_t last_mag_clb_accuracy{0};
-        uint32_t last_mag_ms{0};
+        uint32_t mag_clb_success_ms{0};
         uint64_t usw_message_timestamp_list_ms[USW_MESSAGE_LIST_SIZE]{0};
         uint64_t usw2_message_timestamp_list_ms[USW2_MESSAGE_LIST_SIZE]{0};
         uint64_t adu_message_timestamp_list_ms[ADU_MESSAGE_LIST_SIZE]{0};
