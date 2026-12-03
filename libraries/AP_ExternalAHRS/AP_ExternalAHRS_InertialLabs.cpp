@@ -38,6 +38,35 @@
 
 extern const AP_HAL::HAL &hal;
 
+namespace {
+
+constexpr uint32_t INS_DATA_TIMEOUT_MS = 100;
+constexpr uint32_t GNSS_DATA_TIMEOUT_MS = 500;
+
+bool is_fresh(uint32_t now_ms, uint32_t timestamp_ms, uint32_t timeout_ms)
+{
+    return timestamp_ms != 0 && now_ms - timestamp_ms < timeout_ms;
+}
+
+const char *horizontal_nav_failure_reason(uint8_t ins_sol_status, uint16_t unit_status2)
+{
+    using InertialLabs::InsSolution;
+    using InertialLabs::USW2;
+
+    if (ins_sol_status == InsSolution::GNSS_ABSENCE) {
+        return "no GNSS or aiding yet";
+    }
+    if (ins_sol_status == InsSolution::NO_HEADING_CORRECTION && (unit_status2 & USW2::GNSS_POS_INVALID) != 0) {
+        return "no heading, bad GNSS";
+    }
+    if (ins_sol_status == InsSolution::AUTONOMOUS_TIME_EXCEEDED) {
+        return "pos/vel frozen";
+    }
+    return nullptr;
+}
+
+} // namespace
+
 const AP_Param::GroupInfo AP_ExternalAHRS_InertialLabs::var_info[] = {
     // @Param: IL_OPTIONS
     // @DisplayName: InertialLabs options
@@ -76,12 +105,9 @@ bool AP_ExternalAHRS_InertialLabs::healthy() const
 {
     WITH_SEMAPHORE(state.sem);
     const uint32_t now_ms = AP_HAL::millis();
-    const auto is_fresh = [now_ms](uint32_t timestamp_ms) {
-        return timestamp_ms != 0 && now_ms - timestamp_ms < 100;
-    };
-    return is_fresh(handled_sensor_data.attitude_timestamp) &&
-           is_fresh(handled_sensor_data.pos_timestamp) &&
-           is_fresh(handled_sensor_data.vel_timestamp);
+    return is_fresh(now_ms, handled_sensor_data.attitude_timestamp, INS_DATA_TIMEOUT_MS) &&
+           is_fresh(now_ms, handled_sensor_data.pos_timestamp, INS_DATA_TIMEOUT_MS) &&
+           is_fresh(now_ms, handled_sensor_data.vel_timestamp, INS_DATA_TIMEOUT_MS);
 }
 
 bool AP_ExternalAHRS_InertialLabs::initialised() const
@@ -130,7 +156,7 @@ bool AP_ExternalAHRS_InertialLabs::pre_arm_check(char *failure_msg, uint8_t fail
         udd_errors = diagnostic_data.udd_parse_fail_count != 0;
     }
 
-    if (package_timestamp_us == 0 || AP_HAL::micros64() - package_timestamp_us >= 100000) {
+    if (package_timestamp_us == 0 || AP_HAL::micros64() - package_timestamp_us >= INS_DATA_TIMEOUT_MS * 1000ULL) {
         if (package_timestamp_us != 0) {
             hal.util->snprintf(failure_msg, failure_msg_len, "InertialLabs data stale");
         } else if (udd_errors) {
@@ -180,16 +206,7 @@ bool AP_ExternalAHRS_InertialLabs::pre_arm_check(char *failure_msg, uint8_t fail
     const bool uses_ins_navigation = AP::ahrs().configured_ekf_type() == AP_AHRS::EKFType::EXTERNAL ||
                                      AP::externalAHRS().has_sensor(AP_ExternalAHRS::AvailableSensor::GPS);
     if (uses_ins_navigation) {
-        const char *reason = nullptr;
-
-        if (ins_sol_status == InsSolution::GNSS_ABSENCE) {
-            reason = "no GNSS or aiding yet";
-        } else if (ins_sol_status == InsSolution::NO_HEADING_CORRECTION && (unit_status2 & USW2::GNSS_POS_INVALID) != 0) {
-            reason = "no heading, bad GNSS";
-        } else if (ins_sol_status == InsSolution::AUTONOMOUS_TIME_EXCEEDED) {
-            reason = "pos/vel frozen";
-        }
-
+        const char *reason = horizontal_nav_failure_reason(ins_sol_status, unit_status2);
         if (reason != nullptr) {
             hal.util->snprintf(failure_msg, failure_msg_len, "InertialLabs %s", reason);
             return false;
@@ -204,35 +221,37 @@ bool AP_ExternalAHRS_InertialLabs::pre_arm_check(char *failure_msg, uint8_t fail
 
 void AP_ExternalAHRS_InertialLabs::get_filter_status(nav_filter_status &status) const
 {
-    // We don't know the meaning of the status bits yet, so assume all OK if we have GPS lock
+    using InertialLabs::InsSolution;
     using InertialLabs::USW;
+    using InertialLabs::USW2;
+
+    memset(&status, 0, sizeof(status));
+    status.flags.initalized = initialised();
 
     WITH_SEMAPHORE(state.sem);
 
     const InertialLabs::SensorsData &sensors_data = sensor.get_sensors_data();
 
-    uint32_t now = AP_HAL::millis();
-    const uint32_t dt_limit = 200;
-    const uint32_t dt_limit_gps = 500;
-    memset(&status, 0, sizeof(status));
+    const uint32_t now_ms = AP_HAL::millis();
 
-    const bool init_ok = (sensors_data.ins.unit_status & (USW::INITIAL_ALIGNMENT_FAIL|USW::OPERATION_FAIL)) == 0;
+    const bool solution_ok = (sensors_data.ins.unit_status & (USW::INITIAL_ALIGNMENT_FAIL|USW::OPERATION_FAIL)) == 0 &&
+                             sensors_data.ins.ins_sol_status != InsSolution::INVALID;
+    const bool horizontal_ok = solution_ok &&
+                               horizontal_nav_failure_reason(sensors_data.ins.ins_sol_status, sensors_data.ins.unit_status2) == nullptr;
 
-    status.flags.initalized = init_ok;
+    status.flags.attitude = solution_ok && is_fresh(now_ms, handled_sensor_data.attitude_timestamp, INS_DATA_TIMEOUT_MS);
+    status.flags.vert_vel = solution_ok && is_fresh(now_ms, handled_sensor_data.vel_timestamp, INS_DATA_TIMEOUT_MS);
+    status.flags.vert_pos = solution_ok && is_fresh(now_ms, handled_sensor_data.pos_timestamp, INS_DATA_TIMEOUT_MS);
+    status.flags.horiz_vel = horizontal_ok && status.flags.vert_vel;
+    status.flags.horiz_pos_abs = horizontal_ok && status.flags.vert_pos;
+    status.flags.horiz_pos_rel = status.flags.horiz_pos_abs;
+    status.flags.pred_horiz_pos_rel = status.flags.horiz_pos_abs;
+    status.flags.pred_horiz_pos_abs = status.flags.horiz_pos_abs;
+    status.flags.const_pos_mode = sensors_data.ins.ins_sol_status == InsSolution::AUTONOMOUS_TIME_EXCEEDED;
 
-    status.flags.attitude = init_ok && (now - handled_sensor_data.attitude_timestamp < dt_limit);
-    status.flags.vert_vel = init_ok && (now - handled_sensor_data.vel_timestamp < dt_limit);
-    status.flags.vert_pos = init_ok && (now - handled_sensor_data.pos_timestamp < dt_limit);
-    status.flags.horiz_vel = status.flags.vert_vel;
-    status.flags.horiz_pos_abs = status.flags.vert_pos;
-    status.flags.horiz_pos_rel = status.flags.vert_pos;
-    status.flags.pred_horiz_pos_rel = status.flags.vert_pos;
-    status.flags.pred_horiz_pos_abs = status.flags.vert_pos;
-
-    status.flags.using_gps = (now - handled_sensor_data.gps_timestamp < dt_limit_gps);
-    status.flags.gps_quality_good = (now - handled_sensor_data.gps_timestamp < dt_limit_gps);
-
-    status.flags.rejecting_airspeed = false;
+    status.flags.using_gps = true;
+    status.flags.gps_quality_good = is_fresh(now_ms, handled_sensor_data.gps_timestamp, GNSS_DATA_TIMEOUT_MS) &&
+                                    (sensors_data.ins.unit_status2 & USW2::GNSS_POS_INVALID) == 0;
 }
 
 bool AP_ExternalAHRS_InertialLabs::get_variances(float &velVar, float &posVar, float &hgtVar, Vector3f &magVar, float &tasVar) const
