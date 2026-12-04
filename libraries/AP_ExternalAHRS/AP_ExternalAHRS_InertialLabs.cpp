@@ -256,13 +256,9 @@ void AP_ExternalAHRS_InertialLabs::get_filter_status(nav_filter_status &status) 
 
 bool AP_ExternalAHRS_InertialLabs::get_variances(float &velVar, float &posVar, float &hgtVar, Vector3f &magVar, float &tasVar) const
 {
-    WITH_SEMAPHORE(state.sem);
-
-    const InertialLabs::SensorsData &sensors_data = sensor.get_sensors_data();
-
-    velVar = sensors_data.ins.kf_vel_covariance.length() * 1.0e-3f * vel_gate_scale;      // m/s
-    posVar = sensors_data.ins.kf_pos_covariance.xy().length() * 1.0e-3f * pos_gate_scale; // m
-    hgtVar = sensors_data.ins.kf_pos_covariance.z * 1.0e-3f * hgt_gate_scale;             // m
+    velVar = 0;
+    posVar = 0;
+    hgtVar = 0;
     magVar.zero();
     tasVar = 0;
     return true;
