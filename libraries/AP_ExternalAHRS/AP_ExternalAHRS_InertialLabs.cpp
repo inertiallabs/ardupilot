@@ -418,6 +418,7 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
 
     const bool filter_ok = (sensors_data.ins.unit_status & USW::INITIAL_ALIGNMENT_FAIL) == 0 &&
                            (sensors_data.ins.ins_sol_status != InsSolution::INVALID);
+    const bool horizontal_pos_ok = horizontal_nav_failure_reason(sensors_data.ins.ins_sol_status, sensors_data.ins.unit_status2) == nullptr;
 
     const uint32_t package_timestamp_ms = static_cast<uint32_t>(sensors_data.package_timestamp_us / 1000);
     if (filter_ok && GOT_MSG(ORIENTATION_ANGLES)) {
@@ -454,6 +455,14 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
         handled_sensor_data.vel_timestamp = package_timestamp_ms;
         handled_sensor_data.pos_timestamp = package_timestamp_ms;
 
+        if (!state.have_origin && horizontal_pos_ok) {
+            state.origin = Location{sensors_data.ins.latitude,
+                                    sensors_data.ins.longitude,
+                                    sensors_data.ins.altitude,
+                                    Location::AltFrame::ABSOLUTE};
+            state.have_origin = true;
+        }
+
         if (GOT_MSG(INS_POS_VEL_ACCURACY)) {
             gps_data.ins_lat_accuracy = static_cast<uint32_t>(sensors_data.ins.ins_accuracy.lat);
             gps_data.ins_lng_accuracy = static_cast<uint32_t>(sensors_data.ins.ins_accuracy.lon);
@@ -483,7 +492,12 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
             const bool gps_solution = ((sensors_data.ins.unit_status2 & USW2::GNSS_FUSION_OFF) == 0) &&
                                       (sensors_data.gps.gnss_sol_status == InsSolution::GOOD) &&
                                       (sensors_data.gps.fix_type == 2);
-            if (gps_sol_trick || gps_solution) { // use valid GNSS data as is
+            if (!horizontal_pos_ok) {
+                gps_data.fix_type = AP_GPS_FixType::NONE;
+                gps_data.satellites_in_view = 0;
+                gps_data.hdop = GPS_UNKNOWN_DOP;
+                gps_data.vdop = GPS_UNKNOWN_DOP;
+            } else if (gps_sol_trick || gps_solution) { // use valid GNSS data as is
                 gps_data.fix_type = AP_GPS_FixType(sensors_data.gps.fix_type + 1);
                 gps_data.satellites_in_view = sensors_data.gps.full_sat_info.SolnSVs;
                 // use GNSS DOP = 90.0f (0.9) by default if no UDD message
@@ -507,16 +521,6 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
                 AP::gps().handle_external(gps_data, instance);
             }
             if (gps_data.satellites_in_view > 3) {
-                if (handled_sensor_data.gps_timestamp == 0) {
-                    if (!state.have_origin) {
-                        state.origin = Location{
-                            gps_data.latitude,
-                            gps_data.longitude,
-                            gps_data.msl_altitude,
-                            Location::AltFrame::ABSOLUTE};
-                        state.have_origin = true;
-                    }
-                }
                 handled_sensor_data.gps_timestamp = package_timestamp_ms;
             }
         }
