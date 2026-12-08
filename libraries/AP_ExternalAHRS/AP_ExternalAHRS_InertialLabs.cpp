@@ -236,14 +236,14 @@ void AP_ExternalAHRS_InertialLabs::get_filter_status(nav_filter_status &status) 
 
     const bool solution_ok = (sensors_data.ins.unit_status & (USW::INITIAL_ALIGNMENT_FAIL|USW::OPERATION_FAIL)) == 0 &&
                              sensors_data.ins.ins_sol_status != InsSolution::INVALID;
-    const bool horizontal_ok = solution_ok &&
+    const bool horizontal_pos_ok = solution_ok &&
                                horizontal_nav_failure_reason(sensors_data.ins.ins_sol_status, sensors_data.ins.unit_status2) == nullptr;
 
     status.flags.attitude = solution_ok && is_fresh(now_ms, handled_sensor_data.attitude_timestamp, INS_DATA_TIMEOUT_MS);
     status.flags.vert_vel = solution_ok && is_fresh(now_ms, handled_sensor_data.vel_timestamp, INS_DATA_TIMEOUT_MS);
     status.flags.vert_pos = solution_ok && is_fresh(now_ms, handled_sensor_data.pos_timestamp, INS_DATA_TIMEOUT_MS);
-    status.flags.horiz_vel = horizontal_ok && status.flags.vert_vel;
-    status.flags.horiz_pos_abs = horizontal_ok && status.flags.vert_pos;
+    status.flags.horiz_vel = horizontal_pos_ok && status.flags.vert_vel;
+    status.flags.horiz_pos_abs = horizontal_pos_ok && status.flags.vert_pos;
     status.flags.horiz_pos_rel = status.flags.horiz_pos_abs;
     status.flags.pred_horiz_pos_rel = status.flags.horiz_pos_abs;
     status.flags.pred_horiz_pos_abs = status.flags.horiz_pos_abs;
