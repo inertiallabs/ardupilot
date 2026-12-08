@@ -523,8 +523,8 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
     }
 
 #if AP_BARO_EXTERNALAHRS_ENABLED
-    if (GOT_MSG(BARO_DATA) && GOT_MSG(UNIT_STATUS2) &&
-        (sensors_data.ins.unit_status2 & USW2::ADU_BARO_FAIL) == 0) {
+    if (GOT_MSG(BARO_DATA) && GOT_MSG(AIR_DATA_STATUS) &&
+        (sensors_data.ins.air_data_status & (ADU::BARO_INIT_FAIL|ADU::BARO_FAIL|ADU::BARO_RANGE_ERR)) == 0) {
         // use IL INS barometer output in the ArduPilot algorithm
         baro_data.pressure_pa = sensors_data.pressure;
         baro_data.temperature = sensors_data.temperature;
@@ -543,8 +543,8 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
 
 #if AP_AIRSPEED_EXTERNAL_ENABLED && (APM_BUILD_COPTER_OR_HELI || APM_BUILD_TYPE(APM_BUILD_ArduPlane))
     // only on plane and copter as others do not link AP_Airspeed
-    if (GOT_MSG(DIFFERENTIAL_PRESSURE) && GOT_MSG(UNIT_STATUS2) &&
-        (sensors_data.ins.unit_status2 & USW2::ADU_DIFF_PRESS_FAIL) == 0) {
+    if (GOT_MSG(DIFFERENTIAL_PRESSURE) && GOT_MSG(AIR_DATA_STATUS) &&
+        (sensors_data.ins.air_data_status & (ADU::DIFF_PRESS_INIT_FAIL|ADU::DIFF_PRESS_FAIL|ADU::DIFF_PRESS_RANGE_ERR)) == 0) {
         airspeed_data.differential_pressure = sensors_data.diff_press;
 
         if (GOT_MSG(OUTSIDE_AIR_TEMPERATURE)) {
@@ -561,7 +561,7 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
             }
             const bool airspeed_enabled = is_option_set(Options::USE_AIRSPEED) && filter_ok &&
                 GOT_MSG(CALIBRATED_AIRSPEED) &&
-                GOT_MSG(AIR_DATA_STATUS) && (sensors_data.ins.air_data_status & ADU::AIRSPEED_FAIL) == 0;
+                (sensors_data.ins.air_data_status & ADU::AIRSPEED_FAIL) == 0;
             arsp->set_external_airspeed_enabled(airspeed_enabled);
             arsp->handle_external(airspeed_data);
         }
