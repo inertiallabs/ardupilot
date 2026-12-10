@@ -92,7 +92,7 @@ public:
 
     /// calibrating - returns true if a temperature calibration is running
     bool temperature_cal_running() const;
-    
+
     /// Perform cold-start initialisation for just the gyros.
     ///
     /// @note This should not be called unless ::init has previously
@@ -215,6 +215,8 @@ public:
     // set overall board orientation
     void set_board_orientation(enum Rotation orientation) {
         _board_orientation = orientation;
+        // use this additional param because _board_orientation resets to 0 during calibration
+        _configured_board_orientation = orientation;
     }
 
     // return the selected loop rate at which samples are made avilable
@@ -359,7 +361,7 @@ public:
 
         // class level parameters
         static const struct AP_Param::GroupInfo var_info[];
-    
+
 
         // Parameters
         AP_Int16 _required_count;
@@ -501,7 +503,7 @@ private:
 
     // Logging function
     void Write_IMU_instance(const uint64_t time_us, const uint8_t imu_instance) const;
-    
+
     // backend objects
     AP_InertialSensor_Backend *_backends[INS_MAX_BACKENDS];
 
@@ -627,7 +629,7 @@ private:
     uint32_t _sample_accel_start_us[INS_MAX_INSTANCES];
     uint16_t _sample_gyro_count[INS_MAX_INSTANCES];
     uint32_t _sample_gyro_start_us[INS_MAX_INSTANCES];
-    
+
     // temperatures for an instance if available
     float _temperature[INS_MAX_INSTANCES];
 
@@ -648,9 +650,10 @@ private:
 
     // control enable of detected sensors
     AP_Int8     _enable_mask;
-    
+
     // board orientation from AHRS
     enum Rotation _board_orientation;
+    enum Rotation _configured_board_orientation = ROTATION_NONE;
 
     // per-sensor orientation to allow for board type defaults at runtime
     enum Rotation _gyro_orientation[INS_MAX_INSTANCES];
