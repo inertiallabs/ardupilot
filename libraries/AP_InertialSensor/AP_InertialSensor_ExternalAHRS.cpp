@@ -21,6 +21,10 @@ void AP_InertialSensor_ExternalAHRS::handle_external(const AP_ExternalAHRS::ins_
     Vector3f accel = pkt.accel;
     Vector3f gyro = pkt.gyro;
 
+    const enum Rotation board_orientation = get_configured_board_orientation();
+    accel.rotate_inverse(board_orientation);
+    gyro.rotate_inverse(board_orientation);
+
     _rotate_and_correct_accel(accel_instance, accel);
 
     const uint64_t sample_time_us = AP_HAL::micros64();

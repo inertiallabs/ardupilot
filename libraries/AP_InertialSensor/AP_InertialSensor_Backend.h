@@ -316,6 +316,10 @@ protected:
         _imu._accel_orientation[instance] = rotation;
     }
 
+    enum Rotation get_configured_board_orientation() const {
+        return _imu._configured_board_orientation;
+    }
+
     uint8_t get_gyro_instance() const {
         return gyro_instance;
     }
