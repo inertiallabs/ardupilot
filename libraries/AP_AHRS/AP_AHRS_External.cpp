@@ -36,14 +36,10 @@ void AP_AHRS_External::get_results(AP_AHRS_Backend::Estimates &results)
     results.dcm_matrix.to_euler(&results.roll_rad, &results.pitch_rad, &results.yaw_rad);
 
     results.gyro_drift.zero();
-    if (!extahrs.get_gyro(results.gyro_estimate)) {
-        results.gyro_estimate = _ins.get_gyro();
-    }
+    results.gyro_estimate = _ins.get_gyro();
 
-    Vector3f accel;
-    if (!extahrs.get_accel(accel)) {
-        accel = _ins.get_accel();
-    }
+    results.accel_bias.zero();
+    const Vector3f &accel = _ins.get_accel();
 
     const Vector3f accel_ef = results.dcm_matrix * AP::ahrs().get_rotation_autopilot_body_to_vehicle_body() * accel;
     results.accel_ef = accel_ef;
