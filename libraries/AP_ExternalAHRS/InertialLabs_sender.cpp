@@ -245,6 +245,22 @@ void Sender::send_gcs_eahrs_status_flags(GCS_MAVLINK &link, const SensorsData &s
     mavlink_msg_eahrs_status_info_send_struct(link.get_chan(), &package);
 }
 
+void Sender::send_gcs_additional_raw_info(GCS_MAVLINK &link, const SensorsData &sensors_data) const
+{
+    if (!HAVE_PAYLOAD_SPACE(link.get_chan(), AHRS_ADDITIONAL_RAW_INFO)) {
+        return;
+    }
+    mavlink_msg_ahrs_additional_raw_info_send(link.get_chan(),
+                                              sensors_data.gps.latitude,
+                                              sensors_data.gps.longitude,
+                                              sensors_data.gps.altitude * 10,
+                                              static_cast<uint16_t>(sensors_data.gps.track_over_ground * 100.0f),
+                                              sensors_data.gps.gnss_sol_status,
+                                              static_cast<uint32_t>(sensors_data.ins.ins_accuracy.lat),
+                                              static_cast<uint32_t>(sensors_data.ins.ins_accuracy.lon),
+                                              static_cast<uint32_t>(sensors_data.ins.ins_accuracy.alt));
+}
+
 void Sender::send_sensor_airspeed_aiding_data(Sensor &sensor) const
 {
 #if AP_AIRSPEED_ENABLED

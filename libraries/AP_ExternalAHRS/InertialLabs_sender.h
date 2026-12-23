@@ -33,6 +33,8 @@ public:
 
     void send_gcs_eahrs_status_flags(GCS_MAVLINK &link, const SensorsData &sensors_data) const;
 
+    void send_gcs_additional_raw_info(GCS_MAVLINK &link, const SensorsData &sensors_data) const;
+
     void send_sensor_airspeed_aiding_data(Sensor &sensor) const;
 
     void send_sensor_command(Sensor &sensor,

@@ -301,6 +301,7 @@ void AP_ExternalAHRS_InertialLabs::send_eahrs_status_flag(GCS_MAVLINK &link) con
         sensors_data = sensor.get_sensors_data();
     }
     sender.send_gcs_eahrs_status_flags(link, sensors_data);
+    sender.send_gcs_additional_raw_info(link, sensors_data);
 }
 
 void AP_ExternalAHRS_InertialLabs::format_status(class ExpandingString &str)
@@ -447,12 +448,6 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
             state.have_origin = true;
         }
 
-        if (GOT_MSG(INS_POS_VEL_ACCURACY)) {
-            gps_data.ins_lat_accuracy = static_cast<uint32_t>(sensors_data.ins.ins_accuracy.lat);
-            gps_data.ins_lng_accuracy = static_cast<uint32_t>(sensors_data.ins.ins_accuracy.lon);
-            gps_data.ins_alt_accuracy = static_cast<uint32_t>(sensors_data.ins.ins_accuracy.alt);
-        }
-
         if (hasNewGpsData &&
             GOT_MSG(UNIT_STATUS2) &&
             GOT_MSG(FULL_SAT_INFO) &&
@@ -493,12 +488,6 @@ void AP_ExternalAHRS_InertialLabs::handle_sensor_data()
                 gps_data.hdop = 90.0f; // 0.9
                 gps_data.vdop = 90.0f; // 0.9
             }
-
-            gps_data.latitude_raw = sensors_data.gps.latitude;
-            gps_data.longitude_raw = sensors_data.gps.longitude;
-            gps_data.altitude_raw = sensors_data.gps.altitude;
-            gps_data.track_over_ground_raw = static_cast<int32_t>(sensors_data.gps.track_over_ground*100.0f);
-            gps_data.gps_raw_status = sensors_data.gps.gnss_sol_status;
 
             uint8_t instance{0};
             if (AP::gps().get_first_external_instance(instance)) {
